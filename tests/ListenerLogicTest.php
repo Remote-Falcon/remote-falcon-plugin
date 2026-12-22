@@ -14,6 +14,41 @@ final class ListenerLogicTest extends TestCase {
         return $o;
     }
 
+    public function testScheduledRequestOnlyUsesVerifiedAdjacentSlot(): void {
+        $status = (object)[
+            'current_playlist' => (object)['playlist' => 'Show', 'index' => '2', 'count' => '2'],
+            'scheduler' => (object)['currentPlaylist' => (object)[
+                'playlistName' => 'Show', 'actualStartTime' => 100,
+                'scheduledEndTime' => 900, 'secondsRemaining' => 300,
+            ]],
+            'seconds_remaining' => 2,
+        ];
+        $first = (object)['type' => 'sequence', 'enabled' => 1, 'sequenceName' => 'a.fseq'];
+        $details = (object)['mainPlaylist' => [$first, $this->seq('b.fseq')]];
+        $this->assertNull(rf_scheduled_request_slot($status, $details, 'b'));
+        $status->repeat_mode = 1;
+        $slot = rf_scheduled_request_slot($status, $details, 'b');
+        $this->assertTrue(rf_request_matches_slot($slot, $status, 'a'));
+        $this->assertFalse(rf_request_matches_slot($slot, $status, 'another'));
+        $this->assertNull(rf_scheduled_request_slot($status, $details, 'wrong'));
+        $this->assertNull(rf_scheduled_request_slot($status, null, 'b'));
+
+        $details->random = 1;
+        $this->assertNull(rf_scheduled_request_slot($status, $details, 'b'));
+        $details->random = 0;
+        $first->enabled = 0;
+        $this->assertNull(rf_scheduled_request_slot($status, $details, 'b'));
+        $first->enabled = 1;
+        $first->type = 'pause';
+        $this->assertNull(rf_scheduled_request_slot($status, $details, 'b'));
+
+        $status->scheduler->currentPlaylist->actualStartTime++;
+        $this->assertFalse(rf_request_matches_slot($slot, $status, 'a'));
+        $status->scheduler->currentPlaylist->actualStartTime--;
+        $status->scheduler->currentPlaylist->secondsRemaining = 1;
+        $this->assertFalse(rf_request_matches_slot($slot, $status, 'a'));
+    }
+
     // -------- rf_get_next_sequence --------
 
     public function testGetNextSequence_normalCase(): void {

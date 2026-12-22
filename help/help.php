@@ -21,6 +21,10 @@
       <li>Create a dedicated playlist in FPP that contains every sequence you want viewers to be able to request or vote for.</li>
       <li>Select that playlist as the <em>Remote Playlist</em> and click <em>Sync with RF</em>.</li>
       <li>Decide whether to enable <em>Interrupt Schedule</em> based on how you want viewer requests to behave during scheduled shows.</li>
+      <li>Optionally enable <em>Avoid Duplicate Scheduled Requests</em> for jukebox shows with
+        <em>Interrupt Schedule</em> off. If a request matches the next scheduled sequence,
+        FPP plays that slot once and advances normally. The listener still inserts the
+        request if the order is random or it cannot verify the next slot.</li>
     </ol>
 
     <h3>Common issues</h3>

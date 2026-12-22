@@ -43,7 +43,7 @@ final class ListenerActionsTest extends IntegrationTestCase {
         // Wipe globals we set so tests don't leak state.
         foreach (['logFile', 'verboseLogging', 'fppBaseUrl', 'pluginsApiPath',
                   'lastQueuedSequence', 'lastQueuedTime', 'remotePlaylist',
-                  'currentlyPlayingInRF', 'nextScheduledInRF'] as $key) {
+                  'currentlyPlayingInRF', 'nextScheduledInRF', 'scheduledRequestSlot'] as $key) {
             unset($GLOBALS[$key]);
         }
         parent::tearDown();
@@ -92,6 +92,50 @@ final class ListenerActionsTest extends IntegrationTestCase {
         // Dedup state updated.
         $this->assertSame('current', $GLOBALS['lastQueuedSequence']);
         $this->assertGreaterThan(0, $GLOBALS['lastQueuedTime']);
+    }
+
+    public function scheduledRequests(): array {
+        return [
+            'matching scheduled song' => [true, false, 'Hot Chocolate', 0],
+            'matching song after a PSA' => [true, true, 'Hot Chocolate', 0],
+            'different request' => [true, false, 'Carol', 1],
+            'disabled by default' => [false, false, 'Hot Chocolate', 1],
+        ];
+    }
+
+    /** @dataProvider scheduledRequests */
+    public function testScheduledRequest(bool $enabled, bool $afterPsa, string $request, int $inserts): void {
+        $status = $this->playingStatus('Christmas Love', 1, 2);
+        $status->scheduler = (object)['currentPlaylist' => (object)[
+            'playlistName' => 'OtherPlaylist', 'actualStartTime' => 100,
+            'scheduledEndTime' => 900, 'secondsRemaining' => 300,
+        ]];
+        $songs = $this->sequenceEntries(['Christmas Love', 'Hot Chocolate']);
+        $songs[1]['enabled'] = 1;
+        $songs[1]['type'] = 'both';
+        $this->fppMock->setRoute('/api/playlist/OtherPlaylist', ['body' => ['mainPlaylist' => $songs]]);
+        $this->rfMock->setRoute('/updateNextScheduledSequence', ['body' => ['ok' => true]]);
+        $this->rfMock->setRoute('/nextPlaylistInQueue', [
+            'body' => ['nextPlaylist' => $request, 'playlistIndex' => 4],
+        ]);
+        $this->fppMock->setRoute('/api/command/Insert Playlist After Current*', ['body' => 'ok']);
+
+        updateNextScheduledSequence($status, 'Christmas Love', '', 'tok');
+        if ($afterPsa) {
+            $status->current_playlist->playlist = 'MyRfPlaylist';
+            $status->scheduler->currentPlaylist->playlistName = 'MyRfPlaylist';
+            $status->current_sequence = '';
+            $status->current_song = 'PSA.mp3';
+            updateNextScheduledSequence($status, 'PSA', $GLOBALS['nextScheduledInRF'], 'tok');
+        }
+        $status->seconds_remaining = 0;
+        doNonInterruptStuff($status, 1, 'jukebox', 0, 'MyRfPlaylist', 'tok', $enabled);
+
+        $this->assertSame(1, array_count_values($this->pathsRecordedOn($this->rfMock))['/nextPlaylistInQueue']);
+        $this->assertCount($inserts, array_filter($this->pathsRecordedOn($this->fppMock), function ($path) {
+            return strpos($path, '/api/command/Insert Playlist After Current/') === 0;
+        }));
+        $this->assertSame($afterPsa ? 'PSA' : 'Christmas Love', $GLOBALS['lastQueuedSequence']);
     }
 
     public function testDoNonInterrupt_jukeboxModeUpdatesStateEvenWithNoNext(): void {

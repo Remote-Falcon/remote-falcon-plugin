@@ -6,6 +6,7 @@ var REMOTE_TOKEN = null;
 var REMOTE_FALCON_LISTENER_ENABLED = null;
 var REMOTE_FALCON_LISTENER_RESTARTING = null;
 var INTERRUPT_SCHEDULE = null;
+var USE_SCHEDULED_REQUEST = false;
 var REQUEST_FETCH_TIME = null;
 var ADDITIONAL_WAIT_TIME = null;
 var FPP_STATUS_CHECK_TIME = null;
@@ -26,6 +27,7 @@ async function saveDefaultPluginConfig() {
         FPPPost('/api/plugin/remote-falcon/settings/remoteFalconListenerEnabled', 'true', noop),
         FPPPost('/api/plugin/remote-falcon/settings/remoteFalconListenerRestarting', 'false', noop),
         FPPPost('/api/plugin/remote-falcon/settings/interruptSchedule', 'false', noop),
+        FPPPost('/api/plugin/remote-falcon/settings/useScheduledRequest', 'false', noop),
         FPPPost('/api/plugin/remote-falcon/settings/requestFetchTime', '3', noop),
         FPPPost('/api/plugin/remote-falcon/settings/additionalWaitTime', '0', noop),
         FPPPost('/api/plugin/remote-falcon/settings/fppStatusCheckTime', '1', noop),
@@ -72,6 +74,9 @@ async function getPluginConfig() {
     }),
     FPPGet('/api/plugin/remote-falcon/settings/interruptSchedule', (data) => {
       INTERRUPT_SCHEDULE = data?.interruptSchedule == 'true';
+    }),
+    FPPGet('/api/plugin/remote-falcon/settings/useScheduledRequest', (data) => {
+      USE_SCHEDULED_REQUEST = data?.useScheduledRequest == 'true';
     }),
     FPPGet('/api/plugin/remote-falcon/settings/requestFetchTime', (data) => {
       REQUEST_FETCH_TIME = parseInt(data?.requestFetchTime);

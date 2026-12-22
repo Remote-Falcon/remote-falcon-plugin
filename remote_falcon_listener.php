@@ -75,6 +75,9 @@ if (strlen(urldecode($pluginSettings['remoteFalconListenerEnabled']))<1){
 if (strlen(urldecode($pluginSettings['remoteFalconListenerRestarting']))<1){
   WriteSettingToFile("remoteFalconListenerRestarting",urlencode("false"),$pluginName);
 }
+if (!isset($pluginSettings['useScheduledRequest'])) {
+  WriteSettingToFile("useScheduledRequest", "false", $pluginName);
+}
 if (!isset($pluginSettings['autoSyncPlaylist']) || strlen(urldecode($pluginSettings['autoSyncPlaylist']))<1){
   WriteSettingToFile("autoSyncPlaylist",urlencode("false"),$pluginName);
 }
@@ -213,6 +216,7 @@ while(true) {
     $remotePlaylistFound = false;
     $remotePlaylistCheckedAt = 0;
     $remotePlaylistWarningLogged = null;
+    $scheduledRequestSlot = null;
     rf_reset_mode_state($modeConfirmed ? $viewerControlMode : 'jukebox');
     if (!rf_has_token($remoteToken)) {
       logEntry("No Show Token set. Not contacting Remote Falcon until one is saved on the plugin page.");
@@ -322,7 +326,8 @@ while(true) {
       }
       if($statusName != "idle") {
         if($interruptSchedule != 1) {
-          doNonInterruptStuff($fppStatus, $requestFetchTime, $viewerControlMode, $additionalWaitTime, $remotePlaylist, $remoteToken);
+          $useScheduledRequest = ($pluginSettings['useScheduledRequest'] ?? 'false') === 'true';
+          doNonInterruptStuff($fppStatus, $requestFetchTime, $viewerControlMode, $additionalWaitTime, $remotePlaylist, $remoteToken, $useScheduledRequest);
         }else {
           doInterruptStuff($fppStatus, $requestFetchTime, $viewerControlMode, $additionalWaitTime, $remotePlaylist, $remoteToken);
         }
@@ -343,6 +348,7 @@ while(true) {
       // song as playing for as long as fppd was down. Retried each poll until
       // RF has it; fppd reshuffles a random playlist when it comes back.
       if ($failure['confirmedDown'] && !$rfSequencesCleared) {
+        $scheduledRequestSlot = null;
         rf_live_playlist_clear();
         $rfSequencesCleared = clearShowStateInRf($remoteToken);
       }

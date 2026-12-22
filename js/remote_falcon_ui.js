@@ -6,6 +6,7 @@ $(document).ready(async () => {
   $('#remoteFalconStatus').html(getRemoteFalconListenerEnabledStatus(REMOTE_FALCON_LISTENER_ENABLED));
   $('#remoteTokenInput').val(REMOTE_TOKEN ? REMOTE_TOKEN : '');
   $('#interruptScheduleCheckbox').prop('checked', INTERRUPT_SCHEDULE);
+  $('#useScheduledRequestCheckbox').prop('checked', USE_SCHEDULED_REQUEST);
   $('#requestFetchTimeInput').val(REQUEST_FETCH_TIME);
   $('#requestFetchTime').html(REQUEST_FETCH_TIME);
   $('#additionalWaitTimeInput').val(ADDITIONAL_WAIT_TIME);
@@ -53,6 +54,17 @@ $(document).ready(async () => {
     });
   });
   
+  $('#useScheduledRequestCheckbox').change(async function () {
+    const enabled = this.checked;
+    await FPPPost('/api/plugin/remote-falcon/settings/useScheduledRequest', String(enabled), async () => {
+      USE_SCHEDULED_REQUEST = enabled;
+      await restartListener();
+    }, () => {
+      this.checked = USE_SCHEDULED_REQUEST;
+      $.jGrowl("Unable to save scheduled request setting", { themeState: 'danger' });
+    });
+  });
+
   $('#restartListenerButton').click(async () => {
     await restartListener();
   });
@@ -570,6 +582,7 @@ remoteToken = ""
 remoteFalconListenerEnabled = "true"
 remoteFalconListenerRestarting = "false"
 interruptSchedule = "false"
+useScheduledRequest = "false"
 requestFetchTime = "3"
 additionalWaitTime = "0"
 fppStatusCheckTime = "1"
