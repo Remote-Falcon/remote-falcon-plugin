@@ -123,6 +123,51 @@ if (!function_exists('rf_get_next_sequence')) {
     }
 
     /**
+     * Only an adjacent, playable sequence can replace a jukebox insert. The
+     * viewer's next-song hint can skip entries or wrap a non-repeating list.
+     */
+    function rf_scheduled_request_slot(stdClass $status, ?stdClass $details, string $playing): ?array {
+        $schedule = $status->scheduler->currentPlaylist ?? null;
+        $playlist = $status->current_playlist ?? null;
+        if (!isset($schedule->actualStartTime, $schedule->scheduledEndTime, $playlist->playlist)
+            || $schedule->actualStartTime <= 0 || $schedule->scheduledEndTime <= $schedule->actualStartTime
+            || ($schedule->playlistName ?? null) !== $playlist->playlist
+            || empty($details->mainPlaylist) || !empty($details->random) || !empty($status->random)) {
+            return null;
+        }
+        $position = rf_main_playlist_position($details, $playlist, $playing);
+        if ($position === null) {
+            return null;
+        }
+        $index = $position + 1;
+        if ($index === count($details->mainPlaylist)) {
+            if (empty($status->repeat_mode) || !empty($details->leadOut) || !empty($details->leadIn)) {
+                return null;
+            }
+            $index = 0;
+        }
+        $entry = $details->mainPlaylist[$index] ?? null;
+        if (!in_array($entry->type ?? '', ['sequence', 'both'], true)
+            || empty($entry->enabled) || !empty($entry->playOnce) || empty($entry->sequenceName)) {
+            return null;
+        }
+        return [
+            'start' => $schedule->actualStartTime,
+            'end' => $schedule->scheduledEndTime,
+            'sequence' => pathinfo($entry->sequenceName, PATHINFO_FILENAME),
+        ];
+    }
+
+    function rf_request_matches_slot(?array $slot, stdClass $status, string $request): bool {
+        $schedule = $status->scheduler->currentPlaylist ?? null;
+        return $slot !== null && $request !== '' && $request === $slot['sequence']
+            && ($schedule->actualStartTime ?? null) === $slot['start']
+            && ($schedule->scheduledEndTime ?? null) === $slot['end']
+            && isset($status->seconds_remaining)
+            && ($schedule->secondsRemaining ?? 0) > $status->seconds_remaining;
+    }
+
+    /**
      * Clamp the FPP status check interval to a safe minimum. Values <= 0
      * would cause usleep(0) busy-loops; values < 0.1 risk starving other
      * system work on resource-constrained hosts.

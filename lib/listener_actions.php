@@ -400,10 +400,12 @@ if (!function_exists('rf_fpp_base_url')) {
 
     function updateNextScheduledSequence($fppStatus, $currentlyPlaying, $nextScheduledInRF, $remoteToken) {
         if (!isset($fppStatus->current_playlist) || $fppStatus->current_playlist === null) {
+            $GLOBALS['scheduledRequestSlot'] = null;
             logEntry_verbose("Current playlist is null, skipping next scheduled sequence update");
             return;
         }
         if (!isset($fppStatus->current_playlist->playlist)) {
+            $GLOBALS['scheduledRequestSlot'] = null;
             logEntry_verbose("Current playlist name is not set, skipping next scheduled sequence update");
             return;
         }
@@ -454,6 +456,9 @@ if (!function_exists('rf_fpp_base_url')) {
             }
         }
 
+        // Inserts temporarily change the reported playlist name. Keep the
+        // resume slot across them, keyed to this scheduled show's time window.
+        $GLOBALS['scheduledRequestSlot'] = rf_scheduled_request_slot($fppStatus, $playlistDetails, (string) $currentlyPlaying);
         $nextScheduled = rf_decide_next_scheduled_update(
             $playlistDetails,
             (string) $currentPlaylist,
@@ -513,6 +518,7 @@ if (!function_exists('rf_fpp_base_url')) {
             updateNextScheduledSequence($fppStatus, $currentlyPlaying, $GLOBALS['nextScheduledInRF'], $remoteToken);
             return false;
         }
+        $GLOBALS['scheduledRequestSlot'] = null;
         // fppd reshuffles a random playlist when it next loads it.
         rf_live_playlist_clear();
         return $rfSequencesCleared || clearShowStateInRf($remoteToken);
@@ -520,7 +526,7 @@ if (!function_exists('rf_fpp_base_url')) {
 
     // -------- Queueing orchestration --------
 
-    function doNonInterruptStuff($fppStatus, $requestFetchTime, $viewerControlMode, $additionalWaitTime, $remotePlaylist, $remoteToken) {
+    function doNonInterruptStuff($fppStatus, $requestFetchTime, $viewerControlMode, $additionalWaitTime, $remotePlaylist, $remoteToken, bool $useScheduledRequest = false) {
         $secondsRemaining = intVal($fppStatus->seconds_remaining ?? 0);
         $currentlyPlaying = rf_extract_currently_playing($fppStatus);
 
@@ -570,7 +576,9 @@ if (!function_exists('rf_fpp_base_url')) {
             rf_record_control_fetch('request', $nextPlaylistInQueue);
             $nextSequence = $nextPlaylistInQueue->nextPlaylist;
             $nextSequenceIndex = $nextPlaylistInQueue->playlistIndex;
-            if ($nextSequence != null) {
+            if ($useScheduledRequest && rf_request_matches_slot($GLOBALS['scheduledRequestSlot'] ?? null, $fppStatus, (string) $nextSequence)) {
+                logEntry("Fulfilling jukebox request with next scheduled sequence " . $nextSequence);
+            } elseif ($nextSequence != null) {
                 logEntry("Queuing requested sequence " . $nextSequence . " at index " . $nextSequenceIndex);
                 $inserted = insertPlaylistAfterCurrent(rawurlencode($remotePlaylist), $nextSequenceIndex);
                 rf_record_insert((string) $nextSequence, $inserted);
